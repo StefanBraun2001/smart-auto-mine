@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.protocol.game.ServerboundPunchPacket;
 import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
@@ -320,6 +321,13 @@ public class AutoMineLogic {
 				// it from the item's own getAttackAnimation() the same way.
 				SwingAnimation swingAnimation = player.getMainHandItem().getAttackAnimation();
 				player.swing(InteractionHand.MAIN_HAND, swingAnimation, false);
+				// Since 26.3, swing() only animates locally - the punch packet is what makes the
+				// server show the swing to others. Sent like vanilla: after continueDestroyBlock,
+				// whatever swing() returned. The interact swing in directPlaceMine must not send
+				// it, as the server swings for item use by itself.
+				if (client.getConnection() != null) {
+					client.getConnection().send(ServerboundPunchPacket.INSTANCE);
+				}
 			}
 			return;
 		}

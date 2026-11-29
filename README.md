@@ -5,7 +5,7 @@ the same auto-eat/hunger-safety/duration/durability infrastructure as Smart
 Auto Attack, plus mining-specific features: tool rotation and an
 experimental "place-mine" mode.
 
-Current build: **B0.5.6** (beta), **MC 26.3 only** (26.2 support was
+Current build: **B0.5.7** (beta), **MC 26.3 only** (26.2 support was
 dropped once 26.3 released; 1.20.4 support was dropped earlier, as of
 A0.4). Older 26.2 builds remain available on the
 [Releases](../../releases) page for anyone still on that version. Grab a
