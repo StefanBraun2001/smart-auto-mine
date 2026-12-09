@@ -2,8 +2,7 @@ package eu.stefanbraun612.smartautomine.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import eu.stefanbraun612.smartautomine.client.config.SmartAutoMineConfig;
-import me.shedaniel.autoconfig.AutoConfig;
-import me.shedaniel.autoconfig.serializer.GsonConfigSerializer;
+import eu.stefanbraun612.smartautomine.client.config.ConfigStore;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -32,7 +31,7 @@ public class SmartAutoMineClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		SmartAutoMineSounds.init();
-		AutoConfig.register(SmartAutoMineConfig.class, GsonConfigSerializer::new);
+		ConfigStore.load();
 
 		KeyMapping.Category category = KeyMapping.Category.register(
 				Identifier.fromNamespaceAndPath(MOD_ID, "main"));
@@ -63,7 +62,7 @@ public class SmartAutoMineClient implements ClientModInitializer {
 				joinSettleTicksLeft = 60;
 				return;
 			}
-			SmartAutoMineConfig config = AutoConfig.getConfigHolder(SmartAutoMineConfig.class).getConfig();
+			SmartAutoMineConfig config = ConfigStore.get();
 			if (config.resumeAfterManualReconnect) {
 				joinSettleTicksLeft = 60;
 			} else {
@@ -142,7 +141,7 @@ public class SmartAutoMineClient implements ClientModInitializer {
 			// down (exactly the F3+T glitch) and keep mining/placing after switching off.
 			AutoMineLogic.releaseInputs(client);
 		}
-		SmartAutoMineConfig config = AutoConfig.getConfigHolder(SmartAutoMineConfig.class).getConfig();
+		SmartAutoMineConfig config = ConfigStore.get();
 		String modeLabel = placeMineActive ? " (place-mine)" : "";
 		FeedbackUtil.send(client, config, value ? "Smart Auto Mine: ON" + modeLabel : "Smart Auto Mine: OFF");
 	}

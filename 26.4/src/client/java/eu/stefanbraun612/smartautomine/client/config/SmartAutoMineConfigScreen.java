@@ -2,8 +2,6 @@ package eu.stefanbraun612.smartautomine.client.config;
 
 import eu.stefanbraun612.smartautomine.client.MinePreset;
 import eu.stefanbraun612.smartautomine.client.PresetManager;
-import me.shedaniel.autoconfig.AutoConfig;
-import me.shedaniel.autoconfig.ConfigHolder;
 import me.shedaniel.clothconfig2.api.ConfigBuilder;
 import me.shedaniel.clothconfig2.api.ConfigCategory;
 import me.shedaniel.clothconfig2.api.ConfigEntryBuilder;
@@ -37,8 +35,7 @@ public class SmartAutoMineConfigScreen {
 	}
 
 	public static Screen build(Screen parent) {
-		ConfigHolder<SmartAutoMineConfig> holder = AutoConfig.getConfigHolder(SmartAutoMineConfig.class);
-		SmartAutoMineConfig config = holder.getConfig();
+		SmartAutoMineConfig config = ConfigStore.get();
 		SmartAutoMineConfig defaults = new SmartAutoMineConfig();
 
 		ConfigBuilder builder = ConfigBuilder.create()
@@ -485,7 +482,7 @@ public class SmartAutoMineConfigScreen {
 			if (!deletePresetName[0].isBlank()) {
 				PresetManager.delete(deletePresetName[0]);
 			}
-			holder.save();
+			ConfigStore.save();
 		});
 
 		return builder.build();

@@ -1,7 +1,7 @@
 package eu.stefanbraun612.smartautomine.client;
 
 import eu.stefanbraun612.smartautomine.client.config.SmartAutoMineConfig;
-import me.shedaniel.autoconfig.AutoConfig;
+import eu.stefanbraun612.smartautomine.client.config.ConfigStore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -105,7 +105,7 @@ public class AutoMineLogic {
 	}
 
 	public static void tick(Minecraft client) {
-		SmartAutoMineConfig config = AutoConfig.getConfigHolder(SmartAutoMineConfig.class).getConfig();
+		SmartAutoMineConfig config = ConfigStore.get();
 		LocalPlayer player = client.player;
 		if (player == null || client.level == null || client.gameMode == null) {
 			return;

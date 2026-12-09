@@ -1,7 +1,7 @@
 package eu.stefanbraun612.smartautomine.client;
 
 import eu.stefanbraun612.smartautomine.client.config.SmartAutoMineConfig;
-import me.shedaniel.autoconfig.AutoConfig;
+import eu.stefanbraun612.smartautomine.client.config.ConfigStore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -82,14 +82,14 @@ public class AutoEatLogic {
 		if (eatingTicksLeft > 0) {
 			eatingTicksLeft--;
 			if (eatingTicksLeft == 0) {
-				SmartAutoMineConfig config = AutoConfig.getConfigHolder(SmartAutoMineConfig.class).getConfig();
+				SmartAutoMineConfig config = ConfigStore.get();
 				finishEating(client, player);
 				settleTicksLeft = config.waitAfterEatEnabled ? WAIT_AFTER_EAT_TICKS : 1;
 			}
 			return;
 		}
 
-		SmartAutoMineConfig config = AutoConfig.getConfigHolder(SmartAutoMineConfig.class).getConfig();
+		SmartAutoMineConfig config = ConfigStore.get();
 		int foodLevel = player.getFoodData().getFoodLevel();
 
 		if (forceFullHunger) {

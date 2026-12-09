@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Auto Mine - Config Editor</title>
+<style>
+	:root { color-scheme: dark; --bg:#1e1f22; --panel:#2b2d31; --line:#3f4147; --text:#e3e5e8; --dim:#9aa0a8; --accent:#5fb35f; }
+	* { box-sizing: border-box; }
+	body { margin:0; font:15px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+	header { padding:14px 20px; background:var(--panel); border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+	header h1 { font-size:18px; margin:0 12px 0 0; }
+	button { font:inherit; color:var(--text); background:#3a3d44; border:1px solid var(--line); border-radius:6px; padding:6px 14px; cursor:pointer; }
+	button:hover:not(:disabled) { background:#474b54; }
+	button:disabled { opacity:.45; cursor:default; }
+	button.primary { background:#3c7a3c; border-color:#4c964c; }
+	button.primary:hover:not(:disabled) { background:#489048; }
+	#status { color:var(--dim); font-size:13px; margin-left:auto; }
+	#status.err { color:#ff8a80; }
+	#status.ok { color:var(--accent); }
+	#drop { margin:40px auto; max-width:560px; padding:40px 20px; border:2px dashed var(--line); border-radius:10px; text-align:center; color:var(--dim); }
+	#drop.over { border-color:var(--accent); color:var(--text); }
+	#editor { display:none; max-width:760px; margin:0 auto; padding:0 20px 60px; }
+	nav { display:flex; gap:4px; margin:18px 0 0; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+	nav button { border-radius:6px 6px 0 0; border-bottom:none; background:transparent; }
+	nav button.active { background:var(--panel); border-color:var(--line); color:#fff; }
+	.row { display:grid; grid-template-columns: 1fr 260px 30px; gap:12px; align-items:center; padding:10px 4px; border-bottom:1px solid #2f3136; }
+	.row.hidden { display:none; }
+	.row .label { font-weight:600; }
+	.row .tip { color:var(--dim); font-size:12.5px; font-weight:400; }
+	input[type=number], input[type=text], select, textarea { width:100%; font:inherit; color:var(--text); background:#15161a; border:1px solid var(--line); border-radius:6px; padding:5px 8px; }
+	textarea { min-height:90px; resize:vertical; font-family:ui-monospace, Consolas, monospace; font-size:13px; }
+	input[type=checkbox] { width:20px; height:20px; accent-color:var(--accent); }
+	.reset { padding:2px 7px; font-size:13px; visibility:hidden; }
+	.row.changed .reset { visibility:visible; }
+	.note { color:var(--dim); font-size:12.5px; margin-top:20px; }
+</style>
+</head>
+<body>
+<header>
+	<h1>Smart Auto Mine - Config Editor</h1>
+	<button id="open" class="primary">Open config...</button>
+	<button id="save" disabled>Save</button>
+	<button id="saveas" disabled>Download copy</button>
+	<span id="status">No file loaded.</span>
+</header>
+
+<div id="drop">
+	Open <b>config/smartautomine.json</b> from your Minecraft folder<br>
+	(button above, or drop the file here).<br><br>
+	Close the game first or reload the world afterwards - the mod reads the file at startup.
+</div>
+
+<div id="editor">
+	<nav id="tabs"></nav>
+	<div id="fields"></div>
+	<p class="note">Unknown keys in the file are kept as they are. Values outside the allowed range are corrected the same way the mod does it when loading.</p>
+</div>
+
+<script>
+"use strict";
+
+const TABS = ["Mining", "Throttle", "Safety", "Durability Warning", "General", "Auto-eat"];
+const WARN_MODES = ["TOOL_GUARD", "CRITICAL_ONLY", "LOW_AND_CRITICAL"];
+const anyWarn = c => c.durabilityWarningEnabled || c.armorDurabilityWarningEnabled;
+const lowShown = c => anyWarn(c) && c.durabilityWarningMode === "LOW_AND_CRITICAL";
+const critShown = c => anyWarn(c) && c.durabilityWarningMode !== "TOOL_GUARD";
+
+// type: bool | enum | int | float | str | list
+// Presets are not edited here: they live in their own file and are managed in the Cloth screen.
+const FIELDS = [
+	{ k: "regularMineMode", tab: "Mining", type: "enum", values: ["CONTINUOUS", "VANILLA_INPUT", "LEGACY"], def: "CONTINUOUS",
+	  label: "Regular mining drive", tip: "CONTINUOUS: holds the mine button, drives directly only while a screen is open. VANILLA_INPUT: only holds the button, pauses on screens. LEGACY: always drives directly (attack indicator flickers)." },
+	{ k: "placeMineMenuMode", tab: "Mining", type: "enum", values: ["VANILLA", "ADVANCED"], def: "VANILLA",
+	  label: "Place-mine while a screen is open", tip: "VANILLA: pauses while a screen is open. ADVANCED (experimental): keeps placing/mining through the screen." },
+	{ k: "finishLastBlockOnEmptyOffhand", tab: "Mining", type: "bool", def: false,
+	  label: "Finish last block when offhand empties", tip: "Place-mine only. On: keep going 0.75s longer so the just-placed block still gets mined." },
+	{ k: "pauseTimerWhileMiningPaused", tab: "Mining", type: "bool", def: false,
+	  label: "Pause timer while mining is paused", tip: "On: the max-duration timer freezes while paused by an open screen, instead of always counting down." },
+	{ k: "maxDuration", tab: "Mining", type: "str", def: "",
+	  label: "Max duration (empty = unlimited)", tip: "e.g. '90m', '1.5h', '1h30m'. Auto-disable after this long." },
+
+	{ k: "throttleEnabled", tab: "Throttle", type: "bool", def: false,
+	  label: "Throttle", tip: "On: alternates mining/pausing for the durations below." },
+	{ k: "throttleMineDuration", tab: "Throttle", type: "str", def: "5m", showIf: c => c.throttleEnabled,
+	  label: "Mine for", tip: "e.g. '90m', '1.5h', '1h30m'. How long each mining phase lasts before pausing." },
+	{ k: "throttlePauseDuration", tab: "Throttle", type: "str", def: "1m", showIf: c => c.throttleEnabled,
+	  label: "Then pause for", tip: "e.g. '90m', '1.5h', '1h30m'. How long each paused phase lasts before mining again." },
+	{ k: "freezeDurationDuringThrottlePause", tab: "Throttle", type: "bool", def: true, showIf: c => c.throttleEnabled,
+	  label: "Freeze duration timer during throttle pause", tip: "On: pauses the max-duration timer during a throttle pause." },
+
+	{ k: "minDurability", tab: "Safety", type: "int", def: 0,
+	  label: "Min durability (0 = disabled)", tip: "Stop (or switch tools) before durability drops below this absolute value." },
+	{ k: "minDurabilityPercent", tab: "Safety", type: "int", def: 0,
+	  label: "Min durability % (0 = disabled)", tip: "Stop (or switch tools) before durability drops below this percentage." },
+	{ k: "useMoreTools", tab: "Safety", type: "bool", def: false,
+	  label: "Use more tools", tip: "On: switch to another matching tool in the hotbar instead of stopping when durability runs low." },
+	{ k: "toolRotationMode", tab: "Safety", type: "enum", values: ["KEYWORD", "SAME_TYPE", "EXACT_MATCH"], def: "KEYWORD", showIf: c => c.useMoreTools,
+	  label: "Tool rotation mode", tip: "KEYWORD: item ID contains the keyword below. SAME_TYPE: same tool category, any material. EXACT_MATCH: identical item only." },
+	{ k: "toolKeyword", tab: "Safety", type: "str", def: "pickaxe", showIf: c => c.useMoreTools && c.toolRotationMode === "KEYWORD",
+	  label: "Tool keyword", tip: "KEYWORD mode only. e.g. 'pickaxe' matches any *_pickaxe." },
+	{ k: "hungerSafetyStopEnabled", tab: "Safety", type: "bool", def: true,
+	  label: "Hunger safety stop", tip: "On: auto-disable if hunger drops below the threshold below." },
+	{ k: "hungerSafetyStopThreshold", tab: "Safety", type: "int", def: 6, showIf: c => c.hungerSafetyStopEnabled,
+	  label: "Hunger safety threshold", tip: "0-20 hunger scale (20 = full bar)." },
+	{ k: "ignoreHungerSafetyWhileRegenerating", tab: "Safety", type: "bool", def: false, showIf: c => c.hungerSafetyStopEnabled,
+	  label: "Ignore hunger safety while regenerating", tip: "On: skip the hunger safety stop entirely while you have Regeneration (e.g. near a beacon)." },
+	{ k: "healthSafetyStopEnabled", tab: "Safety", type: "bool", def: true,
+	  label: "Health safety stop", tip: "On: react once health drops below the threshold below - stop, or pause-and-eat if the option below is on." },
+	{ k: "healthSafetyStopThreshold", tab: "Safety", type: "float", def: 6, showIf: c => c.healthSafetyStopEnabled,
+	  label: "Health safety threshold", tip: "0-20 health scale (each heart = 2 points)." },
+	{ k: "eatToRegenerateHealth", tab: "Safety", type: "bool", def: false, showIf: c => c.healthSafetyStopEnabled,
+	  label: "Eat food to regenerate health", tip: "On: instead of stopping, pause (incl. all timers) and force-feed from Auto-eat until hunger is full, then wait for health to climb 2 hearts above the threshold. Gives up after 45 seconds. Needs an auto-eat food source." },
+	{ k: "ignoreHealthSafetyWhileRegenerating", tab: "Safety", type: "bool", def: false, showIf: c => c.healthSafetyStopEnabled,
+	  label: "Ignore health safety while regenerating", tip: "On: skip the health safety stop/pause entirely while you have Regeneration (e.g. near a beacon)." },
+	{ k: "paranoiaSwitchEnabled", tab: "Safety", type: "bool", def: false, showIf: c => c.healthSafetyStopEnabled && c.eatToRegenerateHealth,
+	  label: "Paranoia switch", tip: "On: don't fully trust Regeneration - still pause-and-eat when triggered even while regenerating. Needs Eat to regenerate health and Auto-eat both on." },
+
+	{ k: "durabilityWarningEnabled", tab: "Durability Warning", type: "bool", def: false,
+	  label: "Durability warning", tip: "On: warns by sound when a main-hand or offhand item matching a keyword below is close to breaking - once on equip, then looping while mining/using it. Runs even while the mod is off." },
+	{ k: "durabilityWarningKeywords", tab: "Durability Warning", type: "list", def: [], showIf: c => c.durabilityWarningEnabled,
+	  label: "Warn for tools", tip: "One keyword per line, e.g. pickaxe, axe - substring match against the item ID." },
+	{ k: "armorDurabilityWarningEnabled", tab: "Durability Warning", type: "bool", def: false,
+	  label: "Armor durability warning", tip: "On: warns by sound whenever any equipped armor piece (or elytra) is close to breaking, no keyword list needed. Runs even while the mod is off." },
+	{ k: "durabilityWarningMode", tab: "Durability Warning", type: "enum", values: WARN_MODES, def: "TOOL_GUARD", showIf: anyWarn,
+	  label: "Warning mode", tip: "TOOL_GUARD: critical warning once an item is at Min durability/% from the Safety tab. CRITICAL_ONLY: own critical threshold. LOW_AND_CRITICAL: own low and critical thresholds. With custom thresholds, tool warnings stay quiet while Auto Mine runs with an active tool guard." },
+	{ k: "lowWarningDurability", tab: "Durability Warning", type: "int", min: 0, def: 0, showIf: lowShown,
+	  label: "Low warning at durability (0 = disabled)", tip: "Low warning once remaining durability is at or below this absolute value. Repeats every 6 seconds." },
+	{ k: "lowWarningDurabilityPercent", tab: "Durability Warning", type: "int", min: 0, max: 100, def: 25, showIf: lowShown,
+	  label: "Low warning at durability % (0 = disabled)", tip: "Low warning once remaining durability is at or below this percentage. Should be higher than the critical threshold." },
+	{ k: "criticalWarningDurability", tab: "Durability Warning", type: "int", min: 0, def: 0, showIf: critShown,
+	  label: "Critical warning at durability (0 = disabled)", tip: "Critical warning once remaining durability is at or below this absolute value. Repeats every 5 seconds." },
+	{ k: "criticalWarningDurabilityPercent", tab: "Durability Warning", type: "int", min: 0, max: 100, def: 10, showIf: critShown,
+	  label: "Critical warning at durability % (0 = disabled)", tip: "Critical warning once remaining durability is at or below this percentage." },
+	{ k: "durabilityWarningSound", tab: "Durability Warning", type: "str", def: "smartautomine:durability_gong", showIf: lowShown,
+	  label: "Low warning sound", tip: "Sound event ID. Default is a bundled two-tone chime; any other valid sound event ID works too." },
+	{ k: "durabilityCriticalWarningSound", tab: "Durability Warning", type: "str", def: "smartautomine:durability_critical", showIf: anyWarn,
+	  label: "Critical warning sound", tip: "Sound event ID. Default is a bundled alarm; any other valid sound event ID works too. Also used in TOOL_GUARD mode." },
+
+	{ k: "feedbackMode", tab: "General", type: "enum", values: ["CHAT", "ACTION_BAR", "SILENT"], def: "ACTION_BAR",
+	  label: "Feedback message", tip: "How to notify you of toggles/auto-stops." },
+	{ k: "waitAfterEatEnabled", tab: "General", type: "bool", def: true,
+	  label: "Wait after eat", tip: "On: wait 0.5s after a bite before resuming mining." },
+	{ k: "playSoundOnAutoStop", tab: "General", type: "bool", def: true,
+	  label: "Play sound on auto-stop", tip: "On: play a sound whenever the mod auto-stops itself." },
+	{ k: "autoStopSound", tab: "General", type: "str", def: "smartautomine:auto_stop", showIf: c => c.playSoundOnAutoStop,
+	  label: "Auto-stop sound", tip: "Sound event ID. Default is a bundled twin-bell ring; any other valid sound event ID (e.g. minecraft:block.bell.use) works too." },
+	{ k: "resumeAfterManualReconnect", tab: "General", type: "bool", def: false,
+	  label: "Resume after manual reconnect", tip: "Off: a manual reconnect turns the mod off. On: it resumes automatically." },
+
+	{ k: "autoEatEnabled", tab: "Auto-eat", type: "bool", def: true,
+	  label: "Auto-eat enabled", tip: "On: auto-eat is active. Off: never eats automatically." },
+	{ k: "autoEatSearchAnySlot", tab: "Auto-eat", type: "bool", def: false, showIf: c => c.autoEatEnabled,
+	  label: "Search any hotbar slot", tip: "Off: only eat from the slot below. On: eat the first eligible food anywhere in the hotbar." },
+	{ k: "autoEatSlot", tab: "Auto-eat", type: "int", def: 0, showIf: c => c.autoEatEnabled && !c.autoEatSearchAnySlot,
+	  label: "Auto-eat hotbar slot (0 = off)", tip: "1-9. Ignored when Search any hotbar slot is on." },
+	{ k: "autoEatHungerThreshold", tab: "Auto-eat", type: "int", def: 20, showIf: c => c.autoEatEnabled,
+	  label: "Auto-eat hunger threshold", tip: "Start eating once hunger drops below this (0-20)." },
+	{ k: "autoEatAmountMode", tab: "Auto-eat", type: "enum", values: ["EAT_ONCE", "DONT_OVEREAT", "FILL_HUNGER"], def: "EAT_ONCE", showIf: c => c.autoEatEnabled,
+	  label: "Auto-eat amount", tip: "EAT_ONCE: one bite per dip below the threshold. DONT_OVEREAT: keep eating without wasting nutrition past 20. FILL_HUNGER: keep eating to a full bar, regardless of waste." },
+	{ k: "foodSafetyPreset", tab: "Auto-eat", type: "enum", values: ["LIGHT", "FOOD_INSPECTOR", "RAT"], def: "LIGHT", showIf: c => c.autoEatEnabled,
+	  label: "Auto-eat food safety", tip: "LIGHT: blocks golden apple/pufferfish. FOOD_INSPECTOR: also rotten flesh/spider eye/raw chicken/poisonous potato. RAT: no extra blocks." },
+];
+const $ = id => document.getElementById(id);
+let cfg = null;          // the parsed JSON object (unknown keys preserved)
+let fileHandle = null;   // set when the browser allows writing back
+let fileName = "smartautomine.json";
+let activeTab = TABS[0];
+
+function status(msg, cls) {
+	const s = $("status");
+	s.textContent = msg;
+	s.className = cls || "";
+}
+
+function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+
+function clean(f, v) {
+	switch (f.type) {
+		case "bool": return typeof v === "boolean" ? v : f.def;
+		case "enum": return f.values.includes(v) ? v : f.def;
+		case "int":
+		case "float": {
+			let n = typeof v === "number" && isFinite(v) ? v : f.def;
+			if (f.type === "int") n = Math.round(n);
+			if (f.min !== undefined) n = Math.max(f.min, n);
+			if (f.max !== undefined) n = Math.min(f.max, n);
+			return n;
+		}
+		case "str": return typeof v === "string" ? v : f.def;
+		case "list": return Array.isArray(v) ? v.filter(x => typeof x === "string") : [];
+	}
+}
+
+function load(text, name) {
+	let parsed;
+	try { parsed = JSON.parse(text); } catch (e) { status("Not valid JSON: " + e.message, "err"); return; }
+	if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) { status("Not a config object.", "err"); return; }
+	cfg = parsed;
+	for (const f of FIELDS) cfg[f.k] = clean(f, cfg[f.k]);
+	fileName = name || fileName;
+	$("drop").style.display = "none";
+	$("editor").style.display = "block";
+	$("save").disabled = !fileHandle;
+	$("saveas").disabled = false;
+	status("Loaded " + fileName + (fileHandle ? "" : " (this browser cannot save in place - use Download copy)"), "ok");
+	render();
+}
+
+function render() {
+	const tabs = $("tabs");
+	tabs.replaceChildren();
+	for (const t of TABS) {
+		const b = document.createElement("button");
+		b.textContent = t;
+		if (t === activeTab) b.className = "active";
+		b.onclick = () => { activeTab = t; render(); };
+		tabs.append(b);
+	}
+	const box = $("fields");
+	box.replaceChildren();
+	for (const f of FIELDS.filter(x => x.tab === activeTab)) box.append(row(f));
+}
+
+function row(f) {
+	const r = document.createElement("div");
+	r.className = "row";
+	r.dataset.k = f.k;
+
+	const lab = document.createElement("div");
+	lab.className = "label";
+	lab.textContent = f.label;
+	const tip = document.createElement("div");
+	tip.className = "tip";
+	tip.textContent = f.tip;
+	lab.append(tip);
+
+	const ctl = control(f, r);
+
+	const rs = document.createElement("button");
+	rs.className = "reset";
+	rs.textContent = "↺";
+	rs.title = "Reset to default";
+	rs.onclick = () => { cfg[f.k] = JSON.parse(JSON.stringify(f.def)); render(); };
+
+	r.append(lab, ctl, rs);
+	refreshRow(f, r);
+	return r;
+}
+
+function control(f, r) {
+	let el;
+	const set = v => { cfg[f.k] = v; refreshAll(); };
+	switch (f.type) {
+		case "bool":
+			el = document.createElement("input");
+			el.type = "checkbox";
+			el.checked = cfg[f.k];
+			el.onchange = () => set(el.checked);
+			break;
+		case "enum":
+			el = document.createElement("select");
+			for (const v of f.values) { const o = document.createElement("option"); o.value = o.textContent = v; el.append(o); }
+			el.value = cfg[f.k];
+			el.onchange = () => set(el.value);
+			break;
+		case "int":
+		case "float":
+			el = document.createElement("input");
+			el.type = "number";
+			el.step = f.type === "int" ? "1" : "any";
+			if (f.min !== undefined) el.min = f.min;
+			if (f.max !== undefined) el.max = f.max;
+			el.value = cfg[f.k];
+			el.onchange = () => { const v = clean(f, parseFloat(el.value)); el.value = v; set(v); };
+			break;
+		case "str":
+			el = document.createElement("input");
+			el.type = "text";
+			el.value = cfg[f.k];
+			el.onchange = () => set(el.value);
+			break;
+		case "list":
+			el = document.createElement("textarea");
+			el.value = cfg[f.k].join("\n");
+			el.onchange = () => set(el.value.split("\n").map(s => s.trim()).filter(Boolean));
+			break;
+	}
+	return el;
+}
+
+function refreshRow(f, r) {
+	r.classList.toggle("hidden", !!f.showIf && !f.showIf(cfg));
+	r.classList.toggle("changed", !same(cfg[f.k], f.def));
+}
+
+function refreshAll() {
+	for (const r of document.querySelectorAll(".row")) refreshRow(FIELDS.find(x => x.k === r.dataset.k), r);
+}
+
+function output() { return JSON.stringify(cfg, null, 2) + "\n"; }
+
+async function openPicker() {
+	if (window.showOpenFilePicker) {
+		try {
+			const [h] = await showOpenFilePicker({ types: [{ description: "JSON", accept: { "application/json": [".json"] } }] });
+			fileHandle = h;
+			load(await (await h.getFile()).text(), h.name);
+		} catch (e) { if (e.name !== "AbortError") status("Could not open: " + e.message, "err"); }
+	} else {
+		const i = document.createElement("input");
+		i.type = "file";
+		i.accept = ".json,application/json";
+		i.onchange = async () => { if (i.files[0]) { fileHandle = null; load(await i.files[0].text(), i.files[0].name); } };
+		i.click();
+	}
+}
+
+async function save() {
+	if (!fileHandle) return;
+	try {
+		const w = await fileHandle.createWritable();
+		await w.write(output());
+		await w.close();
+		status("Saved " + fileName + " at " + new Date().toLocaleTimeString(), "ok");
+	} catch (e) { status("Could not save: " + e.message, "err"); }
+}
+
+function download() {
+	const a = document.createElement("a");
+	a.href = URL.createObjectURL(new Blob([output()], { type: "application/json" }));
+	a.download = fileName;
+	a.click();
+	URL.revokeObjectURL(a.href);
+	status("Downloaded " + fileName + " - copy it over config/smartautomine.json", "ok");
+}
+
+$("open").onclick = openPicker;
+$("save").onclick = save;
+$("saveas").onclick = download;
+
+const drop = $("drop");
+for (const ev of ["dragenter", "dragover"]) document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); });
+for (const ev of ["dragleave", "drop"]) document.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); });
+document.addEventListener("drop", async e => {
+	const item = e.dataTransfer.items && e.dataTransfer.items[0];
+	fileHandle = null;
+	if (item && item.getAsFileSystemHandle) {
+		try { const h = await item.getAsFileSystemHandle(); if (h && h.kind === "file") { fileHandle = h; load(await (await h.getFile()).text(), h.name); return; } } catch (_) { fileHandle = null; }
+	}
+	const f = e.dataTransfer.files[0];
+	if (f) load(await f.text(), f.name);
+});
+</script>
+</body>
+</html>

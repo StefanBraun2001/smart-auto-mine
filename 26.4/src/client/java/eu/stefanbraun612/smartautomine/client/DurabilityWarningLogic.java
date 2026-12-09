@@ -1,7 +1,7 @@
 package eu.stefanbraun612.smartautomine.client;
 
 import eu.stefanbraun612.smartautomine.client.config.SmartAutoMineConfig;
-import me.shedaniel.autoconfig.AutoConfig;
+import eu.stefanbraun612.smartautomine.client.config.ConfigStore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
@@ -63,7 +63,7 @@ public class DurabilityWarningLogic {
 	}
 
 	public static void tick(Minecraft client) {
-		SmartAutoMineConfig config = AutoConfig.getConfigHolder(SmartAutoMineConfig.class).getConfig();
+		SmartAutoMineConfig config = ConfigStore.get();
 		Player player = client.player;
 		if (player == null || (!config.durabilityWarningEnabled && !config.armorDurabilityWarningEnabled)) {
 			resetAll();

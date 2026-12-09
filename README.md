@@ -5,12 +5,12 @@ the same auto-eat/hunger-safety/duration/durability infrastructure as Smart
 Auto Attack, plus mining-specific features: tool rotation and an
 experimental "place-mine" mode.
 
-Current build: **B0.5.7** (beta), **MC 26.3 only** (26.2 support was
-dropped once 26.3 released; 1.20.4 support was dropped earlier, as of
-A0.4). Older 26.2 builds remain available on the
+Current build: **B0.5.8** (beta), **MC 26.4 only** (26.3 and 26.2 support was
+dropped once the next version released; 1.20.4 support was dropped earlier, as of
+A0.4). Older 26.3 and 26.2 builds remain available on the
 [Releases](../../releases) page for anyone still on that version. Grab a
 built jar from the [Releases](../../releases) page, or build from source
-with `./gradlew build` inside `26.3/`. See [docs/GUIDE.md](docs/GUIDE.md)
+with `./gradlew build` inside `26.4/`. See [docs/GUIDE.md](docs/GUIDE.md)
 for a full walkthrough of every setting.
 
 **GitHub-only, not on Modrinth.** A subsequent, silent change to
@@ -20,8 +20,10 @@ listing has been removed.
 
 ## Install
 
-Needs Fabric Loader + **Fabric API**. Also install **Cloth Config API**
-(required) and, optionally, **Mod Menu**.
+Needs Fabric Loader + **Fabric API**. **Cloth Config API** and **Mod Menu** are
+optional: Cloth Config provides the in-game config screen; without it, edit
+`config/smartautomine.json` or use the standalone
+[tools/config-editor.html](tools/config-editor.html) (open it in any browser).
 
 ## Features
 
@@ -95,11 +97,11 @@ alongside the jars.
 ## Building from source
 
 ```
-cd 26.3
+cd 26.4
 ./gradlew build
 ```
 
-Built jar lands in `26.3/build/libs/`. Needs JDK 25.
+Built jar lands in `26.4/build/libs/`. Needs JDK 25.
 
 ## Credits
 

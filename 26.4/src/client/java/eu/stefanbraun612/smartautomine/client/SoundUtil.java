@@ -2,6 +2,7 @@ package eu.stefanbraun612.smartautomine.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
@@ -18,6 +19,6 @@ public class SoundUtil {
 		if (sound == null) {
 			return;
 		}
-		client.getSoundManager().play(SimpleSoundInstance.forUI(sound, 1.0f, volume));
+		client.getSoundManager().play(SimpleSoundInstance.forUI(Holder.direct(sound), 1.0f, volume));
 	}
 }

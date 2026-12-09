@@ -1,6 +1,6 @@
 # Smart Auto Mine - Detailed Guide
 
-Client-side Fabric mod for MC 26.3 (older 26.2 builds remain on the
+Client-side Fabric mod for MC 26.4 (older 26.3 and 26.2 builds remain on the
 Releases page for anyone still on that version). Auto-mines whatever's
 under your crosshair, reusing the same auto-eat/hunger-safety/duration/
 durability infrastructure as Smart Auto Attack, plus mining-specific
@@ -8,13 +8,31 @@ features: tool rotation and an experimental "place-mine" mode.
 
 ## Installation
 
-1. Install Fabric Loader for MC 26.3.
+1. Install Fabric Loader for MC 26.4.
 2. Install **Fabric API**.
-3. Install **Cloth Config API** (required - the config screen depends on it).
+3. Optionally install **Cloth Config API** - it provides the in-game config screen. Without it the mod still runs; use the standalone editor (see "Config editor without Cloth Config" below) or edit `config/smartautomine.json` by hand.
 4. Optionally install **Mod Menu** for an in-game config entry point;
    without it, edit `config/smartautomine.json` directly.
 5. Drop the mod jar from [Releases](../../../releases) into your `mods/` folder.
 
+## Config editor without Cloth Config
+
+[`tools/config-editor.html`](../tools/config-editor.html) is a single
+self-contained HTML file with the same tabs, labels and tooltips as the Cloth
+Config screen (dependent settings are hidden until the setting they depend on
+is on). Download it from the repository, open it in any browser, then
+**Open config...** (or drop the file onto the page) and pick
+`config/smartautomine.json` from your Minecraft folder.
+
+- Chrome/Edge can save straight back to the opened file with **Save**.
+  Firefox/Safari cannot, so use **Download copy** and replace the original
+  file with it.
+- The mod only reads the file at startup, so close the game first or restart
+  it afterwards.
+- Values outside the allowed range are corrected the way the mod does when
+  loading; keys the editor does not know are kept as they are.
+- Presets are not part of the editor; they live in their own file and are
+  managed from the Cloth Config screen's Presets tab.
 ## Toggling it on/off - two separate keys
 
 - **K** (default): toggle regular mining.
